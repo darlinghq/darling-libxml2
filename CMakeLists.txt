@@ -87,3 +87,22 @@ InstallSymlink("libxml2.2.dylib" "${CMAKE_INSTALL_PREFIX}/libexec/darling/usr/li
 
 install(FILES libxml2/xml2-config.1 DESTINATION libexec/darling/usr/share/man/man1)
 install(FILES libxml2/libxml.3 DESTINATION libexec/darling/usr/share/man/man3)
+
+# The ppc slice (opt-in, see cmake/darling_ppc.cmake): libxml2 is plain C
+if (DARLING_PPC)
+	darling_ppc_library(xml2
+		SOURCES ${xml2_SRCS}
+		DEFINITIONS -DHAVE_CONFIG_H -D_REENTRANT
+		INCLUDE_DIRECTORIES
+			${CMAKE_CURRENT_SOURCE_DIR}/libxml2/include
+			${CMAKE_CURRENT_SOURCE_DIR}/libxml2
+			"${CMAKE_CURRENT_SOURCE_DIR}/Pregenerated Files/include"
+			"${CMAKE_CURRENT_SOURCE_DIR}/Pregenerated Files"
+		OUTPUT_NAME libxml2.2.dylib
+		INSTALL_NAME /usr/lib/libxml2.2.dylib
+		COMPATIBILITY_VERSION 10.0.0
+		CURRENT_VERSION 10.9.0
+		LIBRARIES system_kernel system_c system_malloc system_pthread platform system_dyld system_m system_info z icucore
+		STATIC_LIBGCC)
+	darling_ppc_merge(xml2 xml2)
+endif ()
