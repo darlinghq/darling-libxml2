@@ -2231,6 +2231,7 @@ static bool evaluateStartElementNSNeedsUndeclaredPrefixQuirk(void)
 #pragma clang diagnostic pop
 }
 
+#if __BLOCKS__
 static bool startElementNSNeedsUndeclaredPrefixQuirk(void)
 {
     static bool needsQuirk;
@@ -2241,6 +2242,13 @@ static bool startElementNSNeedsUndeclaredPrefixQuirk(void)
 
     return needsQuirk;
 }
+#else
+static bool startElementNSNeedsUndeclaredPrefixQuirk(void)
+{
+    // every program of the ppc slice was linked against an SDK before libxml2 2.9 (Mac OS X 10.9)
+    return true;
+}
+#endif
 
 #endif // __APPLE__
 
