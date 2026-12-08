@@ -65,6 +65,7 @@ set(xml2_SRCS
 	libxml2/xmlschemastypes.c
 	libxml2/xmlstring.c
 	libxml2/xmlunicode.c
+	libxml2/xmlversion.c
 	libxml2/xmlwriter.c
 	libxml2/xpath.c
 	libxml2/xpointer.c

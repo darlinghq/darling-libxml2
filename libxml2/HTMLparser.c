@@ -6940,6 +6940,7 @@ static bool evaluteHTMLParserNeedsNoBlankQuirkCriteria(void)
 #pragma clang diagnostic pop
 }
 
+#if __BLOCKS__
 static bool htmlParserNeedsNoBlankQuirk(void)
 {
     static bool needsQuirk;
@@ -6950,6 +6951,13 @@ static bool htmlParserNeedsNoBlankQuirk(void)
 
     return needsQuirk;
 }
+#else
+static bool htmlParserNeedsNoBlankQuirk(void)
+{
+    // every program of the ppc slice was linked against an SDK before libxml2 2.9 (Mac OS X 10.9)
+    return true;
+}
+#endif
 
 #endif /* __APPLE__ */
 
