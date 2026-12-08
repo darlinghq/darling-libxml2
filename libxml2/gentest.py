@@ -120,7 +120,7 @@ skipped_functions = [
 "xmlRegisterInputCallbacks", "xmlReaderForIO",
 "xmlOutputBufferCreateIO", "xmlRegisterOutputCallbacks",
 "xmlSaveToIO", "xmlIOHTTPOpenW",
-# library state cleanup, generate false leak informations and other
+# library state cleanup, generate false leak information and other
 # troubles, heavillyb tested otherwise.
 "xmlCleanupParser", "xmlRelaxNGCleanupTypes", "xmlSetListDoc",
 "xmlSetTreeDoc", "xmlUnlinkNode",
@@ -161,6 +161,13 @@ skipped_functions = [
 "xmlParseXMLDecl", "xmlParseTextDecl", "xmlParseMisc",
 "xmlParseExternalSubset", "xmlParserHandlePEReference",
 "xmlSkipBlankChars",
+# location sets
+"xmlXPtrLocationSetAdd",
+"xmlXPtrLocationSetCreate",
+"xmlXPtrLocationSetDel",
+"xmlXPtrLocationSetMerge",
+"xmlXPtrLocationSetRemove",
+"xmlXPtrWrapLocationSet",
 ]
 
 #
@@ -204,6 +211,10 @@ extra_pre_call = {
 """,
    "xmlParserInputBufferCreateFd":
        "if (fd >= 0) fd = -1;",
+   "xmlSAXDefaultVersion": """
+        {
+            int original_version = xmlSAXDefaultVersion(2);
+""",
 }
 extra_post_call = {
    "xmlAddChild": 
@@ -260,58 +271,11 @@ extra_post_call = {
    "xmlParseChunk": "if (ctxt != NULL) {xmlFreeDoc(ctxt->myDoc); ctxt->myDoc = NULL;}",
    "xmlParseExtParsedEnt": "if (ctxt != NULL) {xmlFreeDoc(ctxt->myDoc); ctxt->myDoc = NULL;}",
    "xmlDOMWrapAdoptNode": "if ((node != NULL) && (node->parent == NULL)) {xmlUnlinkNode(node);xmlFreeNode(node);node = NULL;}",
-   "xmlBufferSetAllocationScheme": "if ((buf != NULL) && (scheme == XML_BUFFER_ALLOC_IMMUTABLE) && (buf->content != NULL) && (buf->content != static_buf_content)) { xmlFree(buf->content); buf->content = NULL;}"
-}
-
-#
-# Arguments that should use strlen() instead of gen_int()
-#
-use_strlen = {
-    "htmlCreateMemoryParserCtxt": {"size": "buffer"},
-    "htmlCreatePushParserCtxt": {"size": "chunk"},
-    "htmlCtxtReadMemory": {"size": "buffer"},
-    "htmlParseChunk": {"size": "chunk"},
-    "htmlReadMemory": {"size": "buffer"},
-    "xmlDictExists": {"len": "name"},
-    "xmlDictLookup": {"len": "name"},
-    "xmlCreatePushParserCtxt": {"size": "chunk"},
-    "xmlCtxtReadMemory": {"size": "buffer"},
-    "xmlCtxtResetPush": {"size": "chunk"},
-    "xmlParseChunk": {"size": "chunk"},
-    "xmlParseInNodeContext": {"datalen": "data"},
-    "xmlParseMemory": {"size": "buffer"},
-    "xmlReadMemory": {"size": "buffer"},
-    "xmlRecoverMemory": {"size": "buffer"},
-    "xmlSAXParseMemory": {"size": "buffer"},
-    "xmlSAXParseMemoryWithData": {"size": "buffer"},
-    "xmlSAXUserParseMemory": {"size": "buffer"},
-    "xmlCreateMemoryParserCtxt": {"size": "buffer"},
-    "xmlRelaxNGNewMemParserCtxt": {"size": "buffer"},
-    "xmlBufferAdd": {"len": "str"},
-    "xmlBufferAddHead": {"len": "str"},
-    "xmlBuildQName": {"len": "memory"},
-    "xmlNewCDataBlock": {"len": "content"},
-    "xmlNewDocTextLen": {"len": "content"},
-    "xmlNewTextLen": {"len": "content"},
-    "xmlNodeAddContentLen": {"len": "content"},
-    "xmlNodeSetContentLen": {"len": "content"},
-    "xmlStringLenGetNodeList": {"len": "value"},
-    "xmlTextConcat": {"len": "content"},
-    "xmlOutputBufferWrite": {"len": "buf", "-reorder-length": True},
-    "xmlParserInputBufferCreateMem": {"size": "mem"},
-    "xmlParserInputBufferCreateStatic": {"size": "mem"},
-    "xmlParserInputBufferPush": {"len": "buf", "-reorder-length": True},
-    "xmlReaderForMemory": {"size": "buffer"},
-    "xmlReaderNewMemory": {"size": "buffer"},
-    "xmlSchemaNewMemParserCtxt": {"size": "buffer"},
-    "xmlCharStrndup": {"len": "cur"},
-    "xmlStrncatNew": {"len": "str2"},
-    "xmlStrncmp": {"len": "str2"},
-    "xmlStrndup": {"len": "cur"},
-    "xmlStrsub": {"len": "str", "-compute-length": "start"},
-    "xmlTextWriterWriteBase64": {"len": "data", "-compute-length": "start"},
-    "xmlTextWriterWriteBinHex": {"len": "data", "-compute-length": "start"},
-    "xmlTextWriterWriteRawLen": {"len": "content"},
+   "xmlBufferSetAllocationScheme": "if ((buf != NULL) && (scheme == XML_BUFFER_ALLOC_IMMUTABLE) && (buf->content != NULL) && (buf->content != static_buf_content)) { xmlFree(buf->content); buf->content = NULL;}",
+   "xmlSAXDefaultVersion": """
+            (void)xmlSAXDefaultVersion(original_version);
+        }
+""",
 }
 
 modules = []
@@ -450,14 +414,20 @@ def type_convert(str, name, info, module, function, pos):
 
 known_param_types = []
 
-def is_known_param_type(name, rtype):
-    global test
+def is_known_param_type(name):
     for type in known_param_types:
         if type == name:
 	    return 1
+    return name[-3:] == 'Ptr' or name[-4:] == '_ptr'
+
+def generate_param_type(name, rtype):
+    global test
+    for type in known_param_types:
+        if type == name:
+	    return
     for type in generated_param_types:
         if type == name:
-	    return 1
+	    return
 
     if name[-3:] == 'Ptr' or name[-4:] == '_ptr':
         if rtype[0:6] == 'const ':
@@ -480,9 +450,6 @@ static void des_%s(int no ATTRIBUTE_UNUSED, %s val ATTRIBUTE_UNUSED, int nr ATTR
         if define == 1:
 	    test.write("#endif\n\n")
         add_generated_param_type(name)
-        return 1
-
-    return 0
 
 #
 # Provide the type destructors for the return values
@@ -597,7 +564,7 @@ for enum in enums:
         continue;
     define = 0
 
-    if argtypes.has_key(name) and is_known_param_type(name, name) == 0:
+    if argtypes.has_key(name) and is_known_param_type(name) == 0:
 	values = ctxt.xpathEval("/api/symbols/enum[@type='%s']" % name)
 	i = 0
 	vals = []
@@ -724,7 +691,7 @@ def generate_test(module, node):
 
     #
     # check we know how to handle the args and return values
-    # and store the informations for the generation
+    # and store the information for the generation
     #
     try:
 	args = node.xpathEval("arg")
@@ -740,7 +707,7 @@ def generate_test(module, node):
 	info = arg.xpathEval("string(@info)")
 	nam = arg.xpathEval("string(@name)")
         type = type_convert(rtype, nam, info, module, name, n)
-	if is_known_param_type(type, rtype) == 0:
+	if is_known_param_type(type) == 0:
 	    add_missing_type(type, name);
 	    no_gen = 1
         if (type[-3:] == 'Ptr' or type[-4:] == '_ptr') and \
@@ -766,6 +733,11 @@ def generate_test(module, node):
 	    no_gen = 1
 	t_ret = (type, rtype, info)
 	break
+
+    if no_gen == 0:
+        for t_arg in t_args:
+            (nam, type, rtype, crtype, info) = t_arg
+            generate_param_type(type, rtype)
 
     test.write("""
 static int
@@ -809,49 +781,47 @@ test_%s(void) {
     # Declare the arguments
     for arg in t_args:
         (nam, type, rtype, crtype, info) = arg;
-        # add declaration
-        test.write("    %s %s; /* %s */\n" % (crtype, nam, info))
-        if name in use_strlen and nam in use_strlen[name]:
-            continue
-        test.write("    int n_%s;\n" % (nam))
+	# add declaration
+	test.write("    %s %s; /* %s */\n" % (crtype, nam, info))
+	test.write("    int n_%s;\n" % (nam))
     test.write("\n")
 
     # Cascade loop on of each argument list of values
     for arg in t_args:
-        (nam, type, rtype, crtype, info) = arg
-        if name in use_strlen and nam in use_strlen[name]:
-            continue
-        #
-        test.write("    for (n_%s = 0;n_%s < gen_nb_%s;n_%s++) {\n" % (
-                   nam, nam, type, nam))
+        (nam, type, rtype, crtype, info) = arg;
+	#
+	test.write("    for (n_%s = 0;n_%s < gen_nb_%s;n_%s++) {\n" % (
+	           nam, nam, type, nam))
     
     # log the memory usage
     if no_mem == 0:
 	test.write("        mem_base = xmlMemBlocks();\n");
 
     # prepare the call
-    i = 0
-    swap_statement = None
+    i = 0;
     for arg in t_args:
-        (nam, type, rtype, crtype, info) = arg
-        #
-        if name in use_strlen and nam in use_strlen[name]:
-            buffer_arg = use_strlen[name][nam]
-            statement = "        %s = %s ? strlen((const char *)%s) : 0;\n" % (nam, buffer_arg, buffer_arg)
-            if "-reorder-length" in use_strlen[name]:
-                swap_statement = {buffer_arg: statement}
-            else:
-                test.write(statement)
-                if "-compute-length" in use_strlen[name]:
-                    start_arg = use_strlen[name]["-compute-length"]
-                    test.write("        %s = ((%s > 0) && (%s > %s)) ? (%s - %s) : 0;\n" % (
-                               nam, nam, nam, start_arg, nam, start_arg))
-        else:
-            test.write("        %s = gen_%s(n_%s, %d);\n" % (nam, type, nam, i))
-        if swap_statement and nam in swap_statement:
-            test.write(swap_statement[nam])
-            swap_statement = None
-        i = i + 1
+        (nam, type, rtype, crtype, info) = arg;
+	#
+	test.write("        %s = gen_%s(n_%s, %d);\n" % (nam, type, nam, i))
+	i = i + 1;
+
+    # add checks to avoid out-of-bounds array access
+    i = 0;
+    for arg in t_args:
+        (nam, type, rtype, crtype, info) = arg;
+        # assume that "size", "len", and "start" parameters apply to either
+        # the nearest preceding or following char pointer
+        if type == "int" and (nam == "size" or nam == "len" or nam == "start"):
+            for j in range(i - 1, -1, -1) + range(i + 1, len(t_args)):
+                (bnam, btype) = t_args[j][:2]
+                if btype == "const_char_ptr" or btype == "const_xmlChar_ptr":
+                    test.write(
+                        "        if ((%s != NULL) &&\n"
+                        "            (%s > (int) strlen((const char *) %s) + 1))\n"
+                        "            continue;\n"
+                        % (bnam, nam, bnam))
+                    break
+	i = i + 1;
 
     # do the call, and clanup the result
     if extra_pre_call.has_key(name):
@@ -891,42 +861,35 @@ test_%s(void) {
     test.write("        call_tests++;\n");
 
     # Free the arguments
-    i = 0
+    i = 0;
     for arg in t_args:
         (nam, type, rtype, crtype, info) = arg;
-        if name in use_strlen and nam in use_strlen[name]:
-            i = i + 1
-            continue
-        # This is a hack to prevent generating a destructor for the
-        # 'input' argument in xmlTextReaderSetup.  There should be
-        # a better, more generic way to do this!
-        if string.find(info, 'destroy') == -1:
-            test.write("        des_%s(n_%s, " % (type, nam))
-            if rtype != crtype:
-                test.write("(%s)" % rtype)
-            test.write("%s, %d);\n" % (nam, i))
-        i = i + 1
+	# This is a hack to prevent generating a destructor for the
+	# 'input' argument in xmlTextReaderSetup.  There should be
+	# a better, more generic way to do this!
+	if string.find(info, 'destroy') == -1:
+	    test.write("        des_%s(n_%s, " % (type, nam))
+	    if rtype != crtype:
+	        test.write("(%s)" % rtype)
+	    test.write("%s, %d);\n" % (nam, i))
+	i = i + 1;
 
     test.write("        xmlResetLastError();\n");
     # Check the memory usage
     if no_mem == 0:
-        test.write("""        if (mem_base != xmlMemBlocks()) {
+	test.write("""        if (mem_base != xmlMemBlocks()) {
             printf("Leak of %%d blocks found in %s",
 	           xmlMemBlocks() - mem_base);
 	    test_ret++;
 """ % (name));
-        for arg in t_args:
-            (nam, type, rtype, crtype, info) = arg
-            if name in use_strlen and nam in use_strlen[name]:
-                continue
-            test.write("""            printf(" %%d", n_%s);\n""" % (nam))
-        test.write("""            printf("\\n");\n""")
-        test.write("        }\n")
+	for arg in t_args:
+	    (nam, type, rtype, crtype, info) = arg;
+	    test.write("""            printf(" %%d", n_%s);\n""" % (nam))
+	test.write("""            printf("\\n");\n""")
+	test.write("        }\n")
 
     for arg in t_args:
-        if name in use_strlen and arg[0] in use_strlen[name]:
-            continue
-        test.write("    }\n")
+	test.write("    }\n")
 
     test.write("    function_tests++;\n")
     #
