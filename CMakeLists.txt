@@ -11,6 +11,8 @@ endif(COMMAND cmake_policy)
 add_definitions(
 	-DHAVE_CONFIG_H
 	-D_REENTRANT
+	# only for the exports; the public headers leave the expression API out, as macOS does
+	-DLIBXML_EXPR_ENABLED
 )
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -nostdinc -D__DARWIN_UNIX03 -fPIC -w -Wno-error=incompatible-function-pointer-types")
@@ -93,7 +95,7 @@ install(FILES libxml2/libxml.3 DESTINATION libexec/darling/usr/share/man/man3)
 if (DARLING_PPC)
 	darling_ppc_library(xml2
 		SOURCES ${xml2_SRCS}
-		DEFINITIONS -DHAVE_CONFIG_H -D_REENTRANT
+		DEFINITIONS -DHAVE_CONFIG_H -D_REENTRANT -DLIBXML_EXPR_ENABLED
 		INCLUDE_DIRECTORIES
 			${CMAKE_CURRENT_SOURCE_DIR}/libxml2/include
 			${CMAKE_CURRENT_SOURCE_DIR}/libxml2
