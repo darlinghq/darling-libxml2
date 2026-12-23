@@ -7,9 +7,9 @@
 ./test/errors/766956-1.xml:1: parser error : Entity value required
 <?h?><!DOCTYPEt[<!ELEMENT t (A)><!ENTITY % xx '&#37;&#3000;000&#37;z;'><!ENTITYz
                                                                                ^
-Entity: line 1: parser error : PEReference: expecting ';'
- %xx; 
-     ^
+./test/errors/766956-1.xml:1: parser error : PEReference: expecting ';'
+<!DOCTYPEt[<!ELEMENT t (A)><!ENTITY % xx '&#37;&#3000;000&#37;z;'><!ENTITYz>%xx;
+                                                                               ^
 Entity: line 1: 
 %ஸ000%z;
        ^
@@ -17,8 +17,8 @@ Entity: line 1:
 <!DOCTYPEt[<!ELEMENT t (A)><!ENTITY % xx '&#37;&#3000;000&#37;z;'><!ENTITYz>%xx;
                                                                                ^
 Entity: line 1: 
- %xx; 
-     ^
+%ஸ000%z;
+          ^
 ./test/errors/766956-1.xml:1: parser error : internal error: xmlParseInternalSubset: error detected in Markup declaration
 
 <!DOCTYPEt[<!ELEMENT t (A)><!ENTITY % xx '&#37;&#3000;000&#37;z;'><!ENTITYz>%xx;

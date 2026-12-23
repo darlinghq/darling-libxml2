@@ -1,6 +1,6 @@
-Entity: line 1: parser error : PEReference: expecting ';'
- %x; 
-    ^
+./test/errors/769855-1.xml:1: parser error : PEReference: expecting ';'
+<!DOCTYPEt[<!ENTITY % x '&#37;&#300;000&#37;z;'>%x;
+                                                   ^
 Entity: line 1: 
 %Ĭ000%z;
       ^
@@ -8,8 +8,8 @@ Entity: line 1:
 <!DOCTYPEt[<!ENTITY % x '&#37;&#300;000&#37;z;'>%x;
                                                    ^
 Entity: line 1: 
- %x; 
-    ^
+%Ĭ000%z;
+         ^
 ./test/errors/769855-1.xml:1: parser error : internal error: xmlParseInternalSubset: error detected in Markup declaration
 
 <!DOCTYPEt[<!ENTITY % x '&#37;&#300;000&#37;z;'>%x;

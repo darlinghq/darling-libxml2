@@ -2,7 +2,7 @@
 
 ## Upstream URL
 
-https://github.com/apple-oss-distributions/libxml2/tree/libxml2-34.10
+https://github.com/apple-oss-distributions/libxml2/tree/libxml2-39.10
 
 ## Updating Source
 

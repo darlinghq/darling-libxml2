@@ -48,6 +48,10 @@
 #include <libxml/xmlerror.h>
 #include <libxml/threads.h>
 
+#ifdef __APPLE__
+#include "xmlversionInternal.h"
+#endif
+
 static int xmlMemInitialized = 0;
 static unsigned long  debugMemSize = 0;
 static unsigned long  debugMemBlocks = 0;
@@ -74,11 +78,23 @@ void xmlMallocBreakpoint(void);
 #endif
 #endif
 
+#if defined(LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS)
+#undef xmlMemMalloc
+#undef xmlMemRealloc
+#undef xmlMemFree
+#undef xmlMemoryStrdup
+
+#undef xmlMallocLoc
+#undef xmlReallocLoc
+#undef xmlMallocAtomicLoc
+#undef xmlMemStrdupLoc
+#endif
+
 /*
- * Each of the blocks allocated begin with a header containing informations
+ * Each of the blocks allocated begin with a header containing information
  */
 
-#define MEMTAG 0x5aa5
+#define MEMTAG 0x5aa5U
 
 #define MALLOC_TYPE 1
 #define REALLOC_TYPE 2
@@ -161,6 +177,11 @@ xmlMallocBreakpoint(void) {
 void *
 xmlMallocLoc(size_t size, const char * file, int line)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return malloc(size);
+#endif
+
     MEMHDR *p;
     void *ret;
 
@@ -237,6 +258,11 @@ xmlMallocLoc(size_t size, const char * file, int line)
 void *
 xmlMallocAtomicLoc(size_t size, const char * file, int line)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return malloc(size);
+#endif
+
     MEMHDR *p;
     void *ret;
 
@@ -310,6 +336,11 @@ xmlMallocAtomicLoc(size_t size, const char * file, int line)
 void *
 xmlMemMalloc(size_t size)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return malloc(size);
+#endif
+
     return(xmlMallocLoc(size, "none", 0));
 }
 
@@ -328,6 +359,11 @@ xmlMemMalloc(size_t size)
 void *
 xmlReallocLoc(void *ptr,size_t size, const char * file, int line)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return realloc(ptr, size);
+#endif
+
     MEMHDR *p, *tmp;
     unsigned long number;
 #ifdef DEBUG_MEMORY
@@ -418,6 +454,11 @@ error:
 
 void *
 xmlMemRealloc(void *ptr,size_t size) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return realloc(ptr, size);
+#endif
+
     return(xmlReallocLoc(ptr, size, "none", 0));
 }
 
@@ -430,6 +471,13 @@ xmlMemRealloc(void *ptr,size_t size) {
 void
 xmlMemFree(void *ptr)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases()) {
+        free(ptr);
+        return;
+    }
+#endif
+
     MEMHDR *p;
     char *target;
 #ifdef DEBUG_MEMORY
@@ -487,7 +535,7 @@ xmlMemFree(void *ptr)
 
 error:
     xmlGenericError(xmlGenericErrorContext,
-	    "xmlMemFree(%lX) error\n", (unsigned long) ptr);
+	    "xmlMemFree(%p) error\n", ptr);
     xmlMallocBreakpoint();
     return;
 }
@@ -506,6 +554,11 @@ error:
 char *
 xmlMemStrdupLoc(const char *str, const char *file, int line)
 {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return strdup(str);
+#endif
+
     char *s;
     size_t size = strlen(str) + 1;
     MEMHDR *p;
@@ -571,7 +624,33 @@ error:
 
 char *
 xmlMemoryStrdup(const char *str) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return strdup(str);
+#endif
+
     return(xmlMemStrdupLoc(str, "none", 0));
+}
+
+/**
+ * xmlMemSize:
+ * @ptr:  pointer to the memory allocation
+ *
+ * Returns the size of a memory allocation.
+ */
+
+size_t
+xmlMemSize(void *ptr) {
+    MEMHDR *p;
+
+    if (ptr == NULL)
+	return(0);
+
+    p = CLIENT_2_HDR(ptr);
+    if (p->mh_tag != MEMTAG)
+        return(0);
+
+    return(p->mh_size);
 }
 
 /**
@@ -609,68 +688,6 @@ xmlMemBlocks(void) {
     xmlMutexUnlock(xmlMemMutex);
     return(res);
 }
-
-#ifdef MEM_LIST
-/**
- * xmlMemContentShow:
- * @fp:  a FILE descriptor used as the output file
- * @p:  a memory block header
- *
- * tries to show some content from the memory block
- */
-
-static void
-xmlMemContentShow(FILE *fp, MEMHDR *p)
-{
-    int i,j,k,len;
-    const char *buf;
-
-    if (p == NULL) {
-	fprintf(fp, " NULL");
-	return;
-    }
-    len = p->mh_size;
-    buf = (const char *) HDR_2_CLIENT(p);
-
-    for (i = 0;i < len;i++) {
-        if (buf[i] == 0) break;
-	if (!isprint((unsigned char) buf[i])) break;
-    }
-    if ((i < 4) && ((buf[i] != 0) || (i == 0))) {
-        if (len >= 4) {
-	    MEMHDR *q;
-	    void *cur;
-
-            for (j = 0;(j < len -3) && (j < 40);j += 4) {
-		cur = *((void **) &buf[j]);
-		q = CLIENT_2_HDR(cur);
-		p = memlist;
-		k = 0;
-		while (p != NULL) {
-		    if (p == q) break;
-		    p = p->mh_next;
-		    if (k++ > 100) break;
-		}
-		if ((p != NULL) && (p == q)) {
-		    fprintf(fp, " pointer to #%lu at index %d",
-		            p->mh_number, j);
-		    return;
-		}
-	    }
-	}
-    } else if ((i == 0) && (buf[i] == 0)) {
-        fprintf(fp," null");
-    } else {
-        if (buf[i] == 0) fprintf(fp," \"%.25s\"", buf);
-	else {
-            fprintf(fp," [");
-	    for (j = 0;j < i;j++)
-                fprintf(fp,"%c", buf[j]);
-            fprintf(fp,"]");
-	}
-    }
-}
-#endif
 
 /**
  * xmlMemDisplayLast:
@@ -728,10 +745,6 @@ xmlMemDisplayLast(FILE *fp, long nbBytes)
         if (p->mh_tag != MEMTAG)
 	      fprintf(fp,"  INVALID");
         nb++;
-	if (nb < 100)
-	    xmlMemContentShow(fp, p);
-	else
-	    fprintf(fp," skip");
 
         fprintf(fp,"\n");
 	nbBytes -= (unsigned long)p->mh_size;
@@ -809,10 +822,6 @@ xmlMemDisplay(FILE *fp)
         if (p->mh_tag != MEMTAG)
 	      fprintf(fp,"  INVALID");
         nb++;
-	if (nb < 100)
-	    xmlMemContentShow(fp, p);
-	else
-	    fprintf(fp," skip");
 
         fprintf(fp,"\n");
         p = p->mh_next;
@@ -912,7 +921,6 @@ xmlMemShow(FILE *fp, int nr ATTRIBUTE_UNUSED)
 	        fprintf(fp,"%s(%u)", p->mh_file, p->mh_line);
 	    if (p->mh_tag != MEMTAG)
 		fprintf(fp,"  INVALID");
-	    xmlMemContentShow(fp, p);
 	    fprintf(fp,"\n");
 	    nr--;
 	    p = p->mh_next;
@@ -1041,6 +1049,11 @@ xmlCleanupMemory(void) {
 int
 xmlMemSetup(xmlFreeFunc freeFunc, xmlMallocFunc mallocFunc,
             xmlReallocFunc reallocFunc, xmlStrdupFunc strdupFunc) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return -1;
+#endif
+
 #ifdef DEBUG_MEMORY
      xmlGenericError(xmlGenericErrorContext,
 	     "xmlMemSetup()\n");
@@ -1079,6 +1092,11 @@ xmlMemSetup(xmlFreeFunc freeFunc, xmlMallocFunc mallocFunc,
 int
 xmlMemGet(xmlFreeFunc *freeFunc, xmlMallocFunc *mallocFunc,
 	  xmlReallocFunc *reallocFunc, xmlStrdupFunc *strdupFunc) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return -1;
+#endif
+
     if (freeFunc != NULL) *freeFunc = xmlFree;
     if (mallocFunc != NULL) *mallocFunc = xmlMalloc;
     if (reallocFunc != NULL) *reallocFunc = xmlRealloc;
@@ -1108,6 +1126,11 @@ int
 xmlGcMemSetup(xmlFreeFunc freeFunc, xmlMallocFunc mallocFunc,
               xmlMallocFunc mallocAtomicFunc, xmlReallocFunc reallocFunc,
 	      xmlStrdupFunc strdupFunc) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return -1;
+#endif
+
 #ifdef DEBUG_MEMORY
      xmlGenericError(xmlGenericErrorContext,
 	     "xmlGcMemSetup()\n");
@@ -1152,6 +1175,11 @@ int
 xmlGcMemGet(xmlFreeFunc *freeFunc, xmlMallocFunc *mallocFunc,
             xmlMallocFunc *mallocAtomicFunc, xmlReallocFunc *reallocFunc,
 	    xmlStrdupFunc *strdupFunc) {
+#ifdef LIBXML_HAS_DEPRECATED_MEMORY_ALLOCATION_FUNCTIONS
+    if (linkedOnOrAfter2024EReleases())
+        return -1;
+#endif
+
     if (freeFunc != NULL) *freeFunc = xmlFree;
     if (mallocFunc != NULL) *mallocFunc = xmlMalloc;
     if (mallocAtomicFunc != NULL) *mallocAtomicFunc = xmlMallocAtomic;

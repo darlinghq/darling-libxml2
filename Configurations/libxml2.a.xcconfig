@@ -4,8 +4,12 @@ EXECUTABLE_PREFIX = lib;
 
 PUBLIC_HEADERS_FOLDER_PATH = /usr/include/libxml;
 
+OTHER_CFLAGS = $(inherited) -DLIBXML_STATIC;
+
 // Override HEADER_SEARCH_PATHS from Base.xcconfig for libxml2.a.
 HEADER_SEARCH_PATHS = "$(SRCROOT)/Pregenerated Files/include" $(SRCROOT)/libxml2/include;
 
 GCC_SYMBOLS_PRIVATE_EXTERN = NO;
 STRIP_INSTALLED_PRODUCT = NO;
+
+IS_ZIPPERED = YES;
