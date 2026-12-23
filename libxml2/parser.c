@@ -85,7 +85,9 @@
 #include <unistd.h>
 #endif
 
-#ifdef __APPLE__
+#ifdef DARLING_NO_OS_LOG
+#define os_log_fault(...) ((void)0)
+#elif defined(__APPLE__)
 #include <os/log.h>
 #endif
 

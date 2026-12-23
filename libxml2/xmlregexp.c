@@ -439,7 +439,7 @@ static int xmlFAComputesDeterminism(xmlRegParserCtxtPtr ctxt);
  *
  * Returns the new array or NULL in case of error.
  */
-#ifdef __APPLE__
+#if defined(__APPLE__) && defined(__BLOCKS__)
 #define xmlRegCalloc2(dim1, dim2, size) (^void*{ \
     if ((size_t)(dim1) > ((size_t)INT_MAX / (size_t)(dim2) / (size_t)(size))) \
         return (NULL); \

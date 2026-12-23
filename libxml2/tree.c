@@ -48,7 +48,9 @@
 #include <libxml/debugXML.h>
 #endif
 
-#ifdef __APPLE__
+#ifdef DARLING_NO_OS_LOG
+#define os_log_error(...) ((void)0)
+#elif defined(__APPLE__)
 #include <os/log.h>
 #endif
 
